@@ -201,6 +201,42 @@ static BOOL code(void *at_, const void *b, SIZE_T n) {
     return TRUE;
 }
 
+// ---- suppress F11 in the game's keyboard buffer -----------------------------------------------
+// F11 is CNF's options menu key, while truekeys hardcodes F11 (table[0x7A]) for its debug and
+// menu-tree dump, which crashes inside menu.rs when triggered while the game's pause menu is open.
+// CNF's overlay reads keys from its own raw-input array, so clearing VK_F11 in the game's keyboard
+// table right after INPUT_UPDATE keeps CNF's F11 menu working while stopping truekeys' F11 dump.
+#define INPUT_UPDATE_RVA 0x041CB8E0u
+#define KEYBOARD_STATE   0x09AB17E8u
+
+__attribute__((naked)) static void orig_input_update(void) {
+    __asm__(
+        "push %rsi\n"
+        "sub $0x20, %rsp\n"
+        "movabs $0x14AB77B98, %rcx\n"
+        "movabs $0x140004B40, %rax\n"
+        "call *%rax\n"
+        "movabs $0x1441CB8F1, %rax\n"
+        "jmp *%rax\n");
+}
+static void WINAPI on_input_update(void) {
+    orig_input_update();
+    ((volatile BYTE *)(BASE + KEYBOARD_STATE))[VK_F11] = 0;
+    ((volatile BYTE *)(BASE + KEYBOARD_STATE + 0x100))[VK_F11] = 0;
+}
+static void hook_input_update(void) {
+    static const BYTE want[17] = {
+        0x56, 0x48, 0x83, 0xEC, 0x20,
+        0x48, 0x8D, 0x0D, 0xAC, 0xC2, 0x9A, 0x06,
+        0xE8, 0x4F, 0x92, 0xE3, 0xFB
+    };
+    BYTE *at_ = BASE + INPUT_UPDATE_RVA;
+    for (int i = 0; i < 17; i++) if (at_[i] != want[i]) return;
+    BYTE j[17] = {0xFF, 0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x90, 0x90, 0x90};
+    *(void **)(j + 6) = (void *)on_input_update;
+    if (code(at_, j, 17)) put("filtered F11 from game keyboard buffer\r\n");
+}
+
 __attribute__((used)) static ULONG_PTR entry_address;
 static LONG ran;
 
@@ -224,6 +260,7 @@ __attribute__((used)) static void on_entry(void) {
     BOOL ok = ((BOOL (WINAPI *)(void *, DWORD, void *))(m + tk->OptionalHeader.AddressOfEntryPoint))(m, DLL_PROCESS_ATTACH, NULL);
     if (swap) { *size = had; VirtualProtect(size, 4, old, &old); }
     put(ok ? "truekeys started\r\n" : "truekeys' start returned FALSE\r\n");
+    if (ok) hook_input_update();
 }
 __attribute__((naked, used)) static void trap(void) {
     __asm__(
