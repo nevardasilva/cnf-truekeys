@@ -13,7 +13,7 @@ CNF answers the DLL truekeys lives in by itself and never loads the file, so tru
 ## Install
 
 1. Close the game.
-2. Download `CNF-truekeys.zip` from Releases, or this repository with **Code > Download ZIP**, and extract it.
+2. [Download the ZIP](https://github.com/nevardasilva/cnf-truekeys/archive/refs/heads/main.zip) and extract it.
 3. Copy the folder `bin` into your CNF folder, where `launch.cmd` is. Windows merges it with the `bin` that is there.
 4. Start CNF with `launch.cmd` as always.
 
